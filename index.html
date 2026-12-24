@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>روی هم</title>
+<meta name="description" content="یک عکس و یک صدا بگذار. هر بار که کسی گوش بدهد تاریک‌تر می‌شود، تا عکس نفر بعدی رویش بیفتد.">
+<meta name="theme-color" content="#a5150c">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1 data-t="name">روی هم</h1>
+  <p class="lead" data-t="lead"></p>
+  <div class="go"><button class="main" id="add" data-t="add"></button><button class="plain" id="lang"></button></div>
+</header>
+<main id="wall" aria-live="polite"></main>
+<footer>
+  <p data-t="local"></p>
+  <nav><button class="link" id="rulesBtn" data-t="rules"></button><button class="link" id="delBtn" data-t="del"></button></nav>
+</footer>
+
+<dialog id="view" aria-labelledby="state">
+  <div class="print"><canvas id="big"></canvas></div>
+  <div class="bar"><i id="prog"></i></div>
+  <p id="state" role="status"></p>
+  <div class="row">
+    <button class="main" id="play"></button>
+    <button class="plain" data-close data-t="close"></button>
+    <button class="link" id="report" data-t="report"></button>
+  </div>
+  <div class="test"><span data-t="testNote"></span><button class="plain" id="skip" data-t="skip"></button></div>
+</dialog>
+
+<dialog id="put" aria-labelledby="putT">
+  <form id="form">
+    <h2 id="putT" data-t="add"></h2>
+    <label class="drop" id="drop"><input type="file" id="photo" accept="image/*"><canvas id="prev" hidden></canvas><span id="dropT" data-t="pick"></span></label>
+    <fieldset>
+      <legend data-t="sound"></legend>
+      <div class="row"><button type="button" class="plain" id="rec" data-t="rec"></button>
+      <label class="plain file"><input type="file" id="audio" accept="audio/*,video/mp4,video/webm"><span data-t="file"></span></label></div>
+      <canvas id="wave" hidden></canvas>
+      <p id="aMsg" role="status"></p>
+      <div id="trim" hidden><label for="from" data-t="from"></label><input type="range" id="from" min="0" step="0.1" value="0"></div>
+      <button type="button" class="link" id="hear" hidden data-t="hear"></button>
+    </fieldset>
+    <ul class="rules" data-list="ruleList"></ul>
+    <label class="ok"><input type="checkbox" id="agree"><span data-t="agree"></span></label>
+    <p id="err" role="alert"></p>
+    <div class="row"><button class="main" id="send" data-t="expose"></button><button type="button" class="plain" data-close data-t="cancel"></button></div>
+  </form>
+</dialog>
+
+<dialog id="done" aria-labelledby="doneT">
+  <div class="print"><canvas id="born"></canvas></div>
+  <h2 id="doneT"></h2>
+  <p><span data-t="codeNote"></span> <b id="code" dir="ltr"></b></p>
+  <div class="row"><button class="main" data-close data-t="back"></button></div>
+</dialog>
+
+<dialog id="rules" aria-labelledby="rulesT">
+  <h2 id="rulesT" data-t="rules"></h2>
+  <ul class="rules" data-list="ruleList"></ul>
+  <h3 data-t="howT"></h3>
+  <ul class="rules" data-list="how"></ul>
+  <div class="row"><button class="plain" data-close data-t="close"></button></div>
+</dialog>
+
+<dialog id="del" aria-labelledby="delT">
+  <form id="delForm">
+    <h2 id="delT" data-t="del"></h2>
+    <label for="delCode" data-t="delAsk"></label>
+    <input type="text" id="delCode" dir="ltr" maxlength="6" autocomplete="off">
+    <p id="delMsg" role="status"></p>
+    <div class="row"><button class="main" data-t="remove"></button><button type="button" class="plain" data-close data-t="close"></button></div>
+  </form>
+</dialog>
+<script src="text.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
