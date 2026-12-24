@@ -193,6 +193,7 @@ function speak() {
   T = TEXT[lang]; document.documentElement.lang = lang; document.documentElement.dir = lang === 'fa' ? 'rtl' : 'ltr'; document.title = T.name;
   document.querySelectorAll('[data-t]').forEach(e => e.textContent = T[e.dataset.t]);
   document.querySelectorAll('[data-list]').forEach(u => u.replaceChildren(...T[u.dataset.list].map(t => Object.assign(document.createElement('li'), { textContent: t }))));
+  $('statement').replaceChildren(...T.statement.map(t => Object.assign(document.createElement('p'), { textContent: t })));
   $('about').textContent = shared ? T.everyone : T.local; $('test').hidden = shared; $('report').hidden = !shared;
   $('lang').textContent = T.other; $('lang').lang = lang === 'fa' ? 'en' : 'fa'; $('play').textContent = playing ? T.stop : T.play; $('state').textContent = ''; tell();
 }

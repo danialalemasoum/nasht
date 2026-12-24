@@ -2,7 +2,7 @@
 const TEXT = {
 fa: {
   name:'NASHT', other:'English',
-  lead:'اینجا فقط یک عکس هست. هر کس عکسش را بگذارد، نشت می‌کند توی همین یکی، و دو تا عکس همدیگر را می‌خورند.',
+  statement:['نَشت: بازتولید خاطرات و تصاویر.','هر کس می‌تواند عکسی به آن بدهد. عکس تازه در قبلی‌ها نشت می‌کند، شکلشان را خم می‌کند و رنگشان را می‌گیرد، تا وقتی نفر بعدی همین کار را با خودش بکند.','مختصات آبی می‌گویند هر عکس از کجا آمده؛ بعضی واقعی‌اند و بعضی تصادفی.','آنچه نمایش داده می‌شود خاطره‌ی هیچ‌کس نیست، ولی هر تکه‌اش زمانی مال کسی بوده.'],
   count:n=>n?`تا حالا ${n.toLocaleString('fa')} عکس نشت کرده.`:'هنوز چیزی نشت نکرده. تو اولی باش.',
   alt:n=>`عکسی که از ${(n+1).toLocaleString('fa')} عکس قاطی شده ساخته شده است`,
   add:'عکست را بگذار', rules:'قوانین', del:'حذف با کد', close:'بستن', cancel:'انصراف',
@@ -24,7 +24,7 @@ fa: {
 },
 en: {
   name:'NASHT', other:'فارسی',
-  lead:'There is only one photo here. Add yours and it leaks into this one, until the two eat into each other.',
+  statement:['NASHT (Persian for “leak”): a reproduction of memories and images.','Anyone can add a photo to it. Each new one leaks into those before it, bending their shapes and taking on their colours, until the next person’s photo does the same to it.','The blue coordinates say where each photo came from. Some are real, some are random.','What is shown is nobody’s memory, though every piece of it once belonged to someone.'],
   count:n=>n?`${n} ${n===1?'photo has':'photos have'} leaked in so far.`:'Nothing has leaked in yet. Be the first.',
   alt:n=>`One picture made of ${n+1} photos glitched together`,
   add:'Add your photo', rules:'Rules', del:'Remove with a code', close:'Close', cancel:'Cancel',
