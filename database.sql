@@ -1,4 +1,4 @@
--- روی هم: the shared picture. Run once in a new Supabase project (SQL Editor).
+-- NASHT: the shared picture. Run once in a new Supabase project (SQL Editor).
 -- Visitors never touch the tables. They can only call the six functions at the bottom.
 create schema if not exists rooye;
 revoke all on schema rooye from public;

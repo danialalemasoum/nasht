@@ -18,7 +18,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(270px,25vw);gap:cla
 #geo span{padding-inline-end:var(--gap)}
 @keyframes drift{to{transform:translateX(-25%)}}
 #where{margin:0 0 16px}#where .ok{margin-top:4px}
-h1{font-size:clamp(68px,8.4vw,128px);line-height:.95;margin-bottom:14px}
+h1{font-size:clamp(68px,8vw,150px);line-height:.95;margin-bottom:14px;width:max-content;max-width:100%}
 #count{margin:12px 0 20px;font-weight:700}#state{min-height:3.4em;margin-top:14px}
 #codeBox{margin-top:8px}
 .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
