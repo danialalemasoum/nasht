@@ -5,25 +5,33 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>NASHT</title>
 <meta name="description" content="نَشت: بازتولید خاطرات و تصاویر. هر کس می‌تواند عکسی به آن بدهد و عکس تازه در قبلی‌ها نشت می‌کند.">
-<meta name="theme-color" content="#a5150c">
-<link rel="stylesheet" href="style.css?v=6">
+<meta name="theme-color" content="#ffffff">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
+<header>
+  <a class="brand" href="./" lang="en" dir="ltr">NASHT</a>
+  <nav><button id="rulesBtn" data-t="rules"></button><button id="delBtn" data-t="del"></button><button id="lang"></button></nav>
+  <button class="blue add" data-t="add"></button>
+</header>
 <main>
-  <div id="pic"><canvas id="one" width="1200" height="900" role="img"></canvas><div id="geo" dir="ltr" aria-hidden="true"></div></div>
-  <section>
-    <h1 data-t="name" lang="en" dir="ltr">NASHT</h1>
-    <div id="statement"></div>
-    <p id="count"></p>
-    <div class="row"><button class="main" id="add" data-t="add"></button><button class="plain" id="play" hidden></button></div>
-    <p id="state" role="status"></p>
-    <p id="codeBox" hidden><span data-t="codeNote"></span> <b id="code" dir="ltr"></b></p>
+  <section class="hero">
+    <div class="words">
+      <div id="statement"></div>
+      <p id="count"></p>
+      <div class="row"><button class="black add" data-t="add"></button><button class="grey" id="play" hidden></button></div>
+      <p id="state" role="status"></p>
+      <p id="codeBox" hidden><span data-t="codeNote"></span> <b id="code" dir="ltr"></b></p>
+    </div>
+    <div id="pic"><canvas id="one" width="1200" height="900" role="img"></canvas><div id="geo" dir="ltr" aria-hidden="true"></div></div>
   </section>
+  <section class="places" id="places" hidden><h2 data-t="places"></h2><ol id="list"></ol></section>
+  <section class="panel"><h2 data-t="panel"></h2><div><p id="about"></p><button class="go add"><span data-t="add"></span> <i aria-hidden="true"></i></button></div></section>
 </main>
 <footer>
-  <div class="test" id="test"><span data-t="testNote"></span><button class="plain" id="undo" data-t="undo"></button><button class="plain" id="fresh" data-t="fresh"></button></div>
-  <nav><button class="link" id="rulesBtn" data-t="rules"></button><button class="link" id="delBtn" data-t="del"></button><button class="link" id="report" data-t="report"></button><button class="link" id="lang"></button></nav>
-  <p id="about"></p>
+  <p class="brand" lang="en" dir="ltr">NASHT</p>
+  <div class="test" id="test"><span data-t="testNote"></span><button id="undo" data-t="undo"></button><button id="fresh" data-t="fresh"></button></div>
+  <button id="report" data-t="report"></button>
 </footer>
 
 <dialog id="put" aria-labelledby="putT">
@@ -33,8 +41,8 @@
     <div id="where" hidden><p id="whereT"></p><label class="ok" id="realBox"><input type="checkbox" id="real"><span data-t="useReal"></span></label></div>
     <fieldset>
       <legend data-t="sound"></legend>
-      <div class="row"><button type="button" class="plain" id="rec" data-t="rec"></button>
-      <label class="plain file"><input type="file" id="audio" accept="audio/*,video/mp4,video/webm"><span data-t="file"></span></label></div>
+      <div class="row"><button type="button" class="grey" id="rec" data-t="rec"></button>
+      <label class="grey file"><input type="file" id="audio" accept="audio/*,video/mp4,video/webm"><span data-t="file"></span></label></div>
       <canvas id="wave" hidden></canvas>
       <p id="aMsg" role="status"></p>
       <div id="trim" hidden><label for="from" data-t="from"></label><input type="range" id="from" min="0" step="0.1" value="0"></div>
@@ -43,14 +51,14 @@
     <ul class="rules" data-list="ruleList"></ul>
     <label class="ok"><input type="checkbox" id="agree"><span data-t="agree"></span></label>
     <p id="err" role="alert"></p>
-    <div class="row"><button class="main" id="send" data-t="send"></button><button type="button" class="plain" data-close data-t="cancel"></button></div>
+    <div class="row"><button class="blue" id="send" data-t="send"></button><button type="button" class="grey" data-close data-t="cancel"></button></div>
   </form>
 </dialog>
 
 <dialog id="rules" aria-labelledby="rulesT">
   <h2 id="rulesT" data-t="rules"></h2>
   <ul class="rules" data-list="ruleList"></ul>
-  <div class="row"><button class="plain" data-close data-t="close"></button></div>
+  <div class="row"><button class="grey" data-close data-t="close"></button></div>
 </dialog>
 
 <dialog id="del" aria-labelledby="delT">
@@ -59,12 +67,12 @@
     <label for="delCode" data-t="delAsk"></label>
     <input type="text" id="delCode" dir="ltr" maxlength="6" autocomplete="off">
     <p id="delMsg" role="status"></p>
-    <div class="row"><button class="main" data-t="remove"></button><button type="button" class="plain" data-close data-t="close"></button></div>
+    <div class="row"><button class="black" data-t="remove"></button><button type="button" class="grey" data-close data-t="close"></button></div>
   </form>
 </dialog>
-<script src="config.js?v=6"></script>
-<script src="text.js?v=6"></script>
-<script src="glitch.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="config.js?v=7"></script>
+<script src="text.js?v=7"></script>
+<script src="glitch.js?v=7"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

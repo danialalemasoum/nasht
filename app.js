@@ -130,7 +130,7 @@ async function takeAudio(blob) {
 function drawWave() {
   const c = $('wave'), w = c.width = c.clientWidth * 2 || 1200, h = c.height = 128, x = c.getContext('2d'), d = clip.getChannelData(0), n = Math.floor(w / 8), a = +$('from').value, b = a + MAX, bars = [];
   for (let i = 0; i < n; i++) { let m = 0; const s = Math.floor(d.length / n), q = Math.max(1, s >> 7); for (let j = i * s; j < (i + 1) * s; j += q) m = Math.max(m, Math.abs(d[j])); bars.push(m) }
-  const top = Math.max(.01, ...bars); bars.forEach((m, i) => { const t = i / n * clip.duration; x.fillStyle = t >= a && t <= b ? '#fff0e8' : '#7c1c15'; const v = Math.max(4, m / top * h * .94); x.fillRect(i * 8, (h - v) / 2, 5, v) });
+  const top = Math.max(.01, ...bars); bars.forEach((m, i) => { const t = i / n * clip.duration; x.fillStyle = t >= a && t <= b ? '#000' : '#c4c4c4'; const v = Math.max(4, m / top * h * .94); x.fillRect(i * 8, (h - v) / 2, 5, v) });
 }
 function wav(buf, off) {
   const n = Math.floor(Math.min(MAX, buf.duration - off) * RATE), k = buf.sampleRate / RATE, a = Math.floor(off * buf.sampleRate), v = new DataView(new ArrayBuffer(44 + n * 2)), ch = Array.from({ length: buf.numberOfChannels }, (_, i) => buf.getChannelData(i));
@@ -158,7 +158,8 @@ $('rec').onclick = async () => {
 };
 function reset() { pic = clip = spot = null; $('form').reset(); for (const i of ['where', 'prev', 'wave', 'trim', 'hear']) $(i).hidden = true; $('dropT').hidden = false; $('aMsg').textContent = $('err').textContent = '' }
 $('agree').onchange = () => $('err').textContent = '';
-$('add').onclick = () => { stop(); reset(); $('put').showModal() };
+const adders = document.querySelectorAll('.add');
+for (const b of adders) b.onclick = () => { stop(); reset(); $('put').showModal() };
 $('put').addEventListener('close', () => { hush(); if (recorder) recorder.stop() });
 $('form').onsubmit = async e => {
   e.preventDefault(); if (recorder) { recorder.stop(); return }
@@ -188,12 +189,17 @@ $('report').onclick = async () => { const l = layers.at(-1); if (busy || !l) ret
 let sureR = 0;
 
 /* ---------- words and start ---------- */
-function tell() { $('count').textContent = T.count(total); $('one').setAttribute('aria-label', T.alt(total)); $('play').hidden = !layers.some(l => l.audio); $('add').disabled = busy; $('undo').disabled = $('fresh').disabled = busy || !layers.length }
+function tell() { $('count').textContent = T.count(total); $('one').setAttribute('aria-label', T.alt(total)); $('play').hidden = !layers.some(l => l.audio); adders.forEach(b => b.disabled = busy); places(); $('undo').disabled = $('fresh').disabled = busy || !layers.length }
+// every photo in the picture, by where it says it came from, newest first
+function places() {
+  $('places').hidden = !layers.length;
+  $('list').replaceChildren(...[...layers].reverse().map((l, i) => { const li = document.createElement('li'), b = document.createElement('b'), s = document.createElement('span'); b.dir = 'ltr'; b.textContent = say(l.geo || anywhere(l.seed)); s.textContent = i ? T.nth(total - i) : T.latest; li.append(b, s); return li }));
+}
 function speak() {
   T = TEXT[lang]; document.documentElement.lang = lang; document.documentElement.dir = lang === 'fa' ? 'rtl' : 'ltr'; document.title = T.name;
   document.querySelectorAll('[data-t]').forEach(e => e.textContent = T[e.dataset.t]);
   document.querySelectorAll('[data-list]').forEach(u => u.replaceChildren(...T[u.dataset.list].map(t => Object.assign(document.createElement('li'), { textContent: t }))));
-  $('statement').replaceChildren(...T.statement.map(t => Object.assign(document.createElement('p'), { textContent: t })));
+  $('statement').replaceChildren(...T.statement.map((t, i) => Object.assign(document.createElement(i ? 'p' : 'h1'), { textContent: t })));
   $('about').textContent = shared ? T.everyone : T.local; $('test').hidden = shared; $('report').hidden = !shared;
   $('lang').textContent = T.other; $('lang').lang = lang === 'fa' ? 'en' : 'fa'; $('play').textContent = playing ? T.stop : T.play; $('state').textContent = ''; tell();
 }
