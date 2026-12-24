@@ -1,20 +1,52 @@
 'use strict';
-const W = 1200, H = 900, MAX = 50, RATE = 32000, START = 'seed-4.jpg';
+const W = 1200, H = 900, MAX = 50, RATE = 12000, START = 'seed-4.jpg';
 const $ = id => document.getElementById(id);
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const ls = { get: k => { try { return localStorage[k] } catch { } }, set: (k, v) => { try { localStorage[k] = v } catch { } } };
 let lang = ls.get('rh-lang') || (/^fa/.test(navigator.language) ? 'fa' : 'en'), T, layers = [], saved = true, busy = true;
 
-/* ---------- storage: the one part to replace when a shared server exists ---------- */
-const store = {
-  db: null,
-  async open() { try { this.db = await new Promise((ok, no) => { const q = indexedDB.open('rooye-ham-one', 1); q.onupgradeneeded = () => q.result.createObjectStore('layers', { keyPath: 'at' }); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error) }) } catch { saved = false } },
-  run(mode, f) { return new Promise((ok, no) => { const t = this.db.transaction('layers', mode), q = f(t.objectStore('layers')); t.oncomplete = () => ok(q.result); t.onerror = t.onabort = () => no(t.error) }) },
-  async all() { return this.db ? this.run('readonly', s => s.getAll()) : [] },
-  async put(l) { if (this.db) try { await this.run('readwrite', s => s.put(l)) } catch { saved = false } },
-  async del(at) { if (this.db) await this.run('readwrite', s => s.delete(at)) },
-  async clear() { if (this.db) await this.run('readwrite', s => s.clear()) }
+/* ---------- storage: this browser alone, or one shared picture for everyone ---------- */
+const shared = !!(SERVER.url && SERVER.key);
+const db = { // keeps photos in this browser: the originals in test mode, downloaded copies when shared
+  name: shared ? 'rooye-ham-seen' : 'rooye-ham-one', key: shared ? 'id' : 'at', db: null,
+  async open() { this.db = await new Promise((ok, no) => { const q = indexedDB.open(this.name, 1); q.onupgradeneeded = () => q.result.createObjectStore('layers', { keyPath: this.key }); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error) }) },
+  run(mode, f) { return new Promise((ok, no) => { if (!this.db) return no(Error('closed')); const t = this.db.transaction('layers', mode), q = f(t.objectStore('layers')); t.oncomplete = () => ok(q.result); t.onerror = t.onabort = () => no(t.error) }) }
 };
+const local = {
+  async all() { const l = await db.run('readonly', s => s.getAll()); return { layers: l, total: l.length } },
+  async put(l) { try { await db.run('readwrite', s => s.put(l)) } catch { saved = false } },
+  sound: async l => l.audio,
+  async takeBack(code) { const l = layers.find(l => l.code === code); if (l) await db.run('readwrite', s => s.delete(l.at)).catch(() => { }); return !!l },
+  async clear() { await db.run('readwrite', s => s.clear()).catch(() => { }) }
+};
+const b64 = async blob => { const u = new Uint8Array(await blob.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s) };
+const blobOf = (s, type) => new Blob([Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0))], { type });
+async function ask(name, body = {}) {
+  const r = await fetch(`${SERVER.url}/rest/v1/rpc/rooye_${name}`, { method: 'POST', headers: { apikey: SERVER.key, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(45000) });
+  const v = r.status === 204 ? null : await r.json().catch(() => null); if (!r.ok) throw Object.assign(Error(v?.message || r.status), { why: v?.hint }); return v;
+}
+const remote = {
+  async all() {
+    const rows = await ask('wall'), have = new Map((await db.run('readonly', s => s.getAll()).catch(() => layers)).map(l => [l.id, l.photo])), miss = rows.filter(r => !have.has(r.id)).map(r => r.id);
+    if (miss.length) for (const p of await ask('photos', { ids: miss })) { const photo = blobOf(p.photo, 'image/jpeg'); have.set(p.id, photo); db.run('readwrite', s => s.put({ id: p.id, photo })).catch(() => { }) }
+    for (const id of have.keys()) if (!rows.some(r => r.id === id)) db.run('readwrite', s => s.delete(id)).catch(() => { }); // removed photos leave this browser too
+    return { layers: rows.filter(r => have.has(r.id)).map(r => ({ id: r.id, seed: r.seed, photo: have.get(r.id), audio: r.sound, geo: r.lat === null ? null : { lat: +r.lat, lng: +r.lng } })), total: rows.length ? rows[0].total : 0 };
+  },
+  async put(l) { l.id = await ask('add', { photo: await b64(l.photo), sound: l.audio ? await b64(l.audio) : null, seed: l.seed, code: l.code, lat: l.geo?.lat ?? null, lng: l.geo?.lng ?? null }); await db.run('readwrite', s => s.put({ id: l.id, photo: l.photo })).catch(() => { }) },
+  async sound(l) { return l.wav ||= blobOf(await ask('sound', { layer: l.id }), 'audio/wav') },
+  takeBack: code => ask('take_back', { code }),
+  report: l => ask('report', { layer: l.id })
+};
+const store = shared ? remote : local, same = (a, b) => shared ? a.id === b.id : a.at === b.at;
+// bring the picture up to date: new photos are eaten one by one, removed ones mean painting it again
+let total = 0;
+async function sync() {
+  const next = await store.all(), old = layers.filter(l => next.layers.some(n => same(l, n))), oldest = next.layers[0]?.id ?? 0, gone = layers.some(l => !old.includes(l) && !(shared && l.id < oldest && next.layers.length === 12));
+  const fresh = next.layers.filter(n => !layers.some(l => same(l, n))); if (!gone && !fresh.length) { total = next.total; return tell() }
+  if (gone || fresh.length > 3 || !now) { layers = next.layers; total = next.total; geo(); return rebuild().then(tell) }
+  for (const l of fresh) { geo(l); await eat(l); layers.push(l) } layers = next.layers.map(n => layers.find(l => same(l, n))); total = next.total; geo(); tell();
+}
+const trouble = e => e.why === 'slow' ? T.eSlow : e.why === 'full' ? T.eFull : T.eServer;
 
 /* ---------- the one picture ---------- */
 const view = $('one').getContext('2d');
@@ -68,11 +100,11 @@ function stop() { if (!playing) return; const p = playing; playing = null; p.for
 $('play').onclick = async () => {
   if (playing) return stop(); audio(); const me = playing = []; $('play').textContent = T.stop;
   try {
-    const on = layers.filter(l => l.audio), bufs = await Promise.all(on.map(async l => audio().decodeAudioData(await l.audio.arrayBuffer()))); if (playing !== me) return;
+    const on = layers.filter(l => l.audio), bufs = await Promise.all(on.map(async l => audio().decodeAudioData(await (await store.sound(l)).arrayBuffer()))); if (playing !== me) return;
     const end = Math.min(MAX, Math.max(...bufs.map(b => b.duration))), t0 = ac.currentTime + .05, gains = bufs.map((b, i) => { const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = b; s.connect(g).connect(ac.destination); g.gain.value = on.length > 1 ? 0 : 1; s.start(t0); s.stop(t0 + end); me.push(s); return g.gain });
     if (on.length > 1) { const R = rnd(on.at(-1).seed); for (let t = 0, i = 0; t < end; i++) { const live = bufs.map((b, j) => j).filter(j => bufs[j].duration > t), one = live[Math.floor(R(i, 1, 1) * live.length)], len = .08 + R(i, 2, 1) ** 3 * 2.2; gains.forEach((g, j) => g.setTargetAtTime(j === one ? 1 : R(i, j, 3) < .25 ? .5 : .1, t0 + t, .006)); t += len } }
     me[bufs.findIndex(b => b.duration === Math.max(...bufs.map(b => b.duration)))].onended = () => { if (playing === me) stop() };
-  } catch { if (playing === me) { stop(); $('state').textContent = T.eBadAudio } }
+  } catch { if (playing === me) { stop(); $('state').textContent = shared ? T.eServer : T.eBadAudio } }
 };
 function voice(buf, off) { const s = ac.createBufferSource(); s.buffer = buf; s.connect(ac.destination); s.start(0, off, MAX); return s }
 
@@ -82,9 +114,9 @@ async function takePhoto(file) {
   if (!file) return; $('err').textContent = '';
   try {
     const url = URL.createObjectURL(file), im = new Image; im.src = url; await im.decode();
-    const k = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight)), c = $('prev'); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+    const k = Math.min(1, 1280 / Math.max(im.naturalWidth, im.naturalHeight)), c = $('prev'); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
     const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
-    pic = await new Promise(ok => c.toBlob(ok, 'image/jpeg', .86)); // redrawing also drops the location stored in phone photos
+    for (const q of [.82, .7, .55, .4]) { pic = await new Promise(ok => c.toBlob(ok, 'image/jpeg', q)); if (pic.size < 400000) break } // redrawing also drops the location stored in phone photos
     c.hidden = false; $('dropT').hidden = true;
     spot = await readGeo(file); $('where').hidden = false; $('realBox').hidden = !spot; $('real').checked = !!spot; $('whereT').textContent = spot ? T.geoReal('\u2066' + say(spot) + '\u2069') : T.geoRandom;
   } catch { pic = null; $('prev').hidden = true; $('dropT').hidden = false; $('err').textContent = T.eBadPhoto }
@@ -134,28 +166,41 @@ $('form').onsubmit = async e => {
   hush(); $('send').disabled = true; $('send').textContent = T.working; await new Promise(r => setTimeout(r, 30));
   const abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', code = [...crypto.getRandomValues(new Uint8Array(6))].map(n => abc[n % abc.length]).join('');
   const l = { at: Date.now(), photo: pic, audio: clip && wav(clip, +$('from').value), seed: crypto.getRandomValues(new Uint32Array(1))[0] >>> 2, code, geo: spot && $('real').checked ? spot : null };
-  tell(); await store.put(l); $('send').disabled = false; $('send').textContent = T.send; $('put').close(); $('codeBox').hidden = true; $('state').textContent = T.eating; $('one').scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' });
-  geo(l); await eat(l); layers.push(l); busy = false; tell(); $('state').textContent = T.done + (saved ? '' : ' ' + T.noSave); $('code').textContent = code; $('codeBox').hidden = false;
+  tell(); try { await store.put(l) } catch (x) { busy = false; tell(); $('err').textContent = trouble(x); $('send').disabled = false; $('send').textContent = T.send; return }
+  $('send').disabled = false; $('send').textContent = T.send; $('put').close(); $('codeBox').hidden = true; $('state').textContent = T.eating; $('one').scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' });
+  try { if (!saved && !shared) throw 0; await sync() } catch { geo(l); await eat(l); layers.push(l); total++ } busy = false; tell(); $('state').textContent = T.done + (saved || shared ? '' : ' ' + T.noSave); $('code').textContent = code; $('codeBox').hidden = false;
 };
 
 /* ---------- taking photos out ---------- */
-async function without(list) { stop(); busy = true; layers = list; tell(); geo(); await rebuild(); busy = false; tell(); $('codeBox').hidden = true; $('state').textContent = '' }
-$('undo').onclick = async () => { if (busy) return; const l = layers.at(-1); busy = true; tell(); await store.del(l.at); without(layers.slice(0, -1)) };
+async function without(list) { stop(); busy = true; layers = list; total = list.length; tell(); geo(); await rebuild(); busy = false; tell(); $('codeBox').hidden = true; $('state').textContent = '' }
+$('undo').onclick = async () => { if (busy) return; const l = layers.at(-1); busy = true; tell(); await store.takeBack(l.code); without(layers.slice(0, -1)) };
 let sure;
 const calmDown = () => { clearTimeout(sure); sure = 0; $('fresh').textContent = T.fresh };
 $('fresh').onclick = async () => { if (!sure) { $('fresh').textContent = T.freshAsk; sure = setTimeout(calmDown, 4000); return } calmDown(); if (busy) return; busy = true; tell(); await store.clear(); without([]) };
 $('delBtn').onclick = () => { $('delForm').reset(); $('delMsg').textContent = ''; $('del').showModal() };
-$('delForm').onsubmit = async e => { e.preventDefault(); if (busy) return; const code = $('delCode').value.trim().toUpperCase(), l = layers.find(l => l.code === code); if (!l) { $('delMsg').textContent = T.delNo; return } busy = true; tell(); await store.del(l.at); await without(layers.filter(k => k !== l)); $('delMsg').textContent = T.delOk };
+$('delForm').onsubmit = async e => {
+  e.preventDefault(); if (busy) return; const code = $('delCode').value.trim().toUpperCase(), l = layers.find(l => l.code === code); busy = true; tell(); $('delMsg').textContent = '';
+  try { const ok = await store.takeBack(code); if (ok) { stop(); $('codeBox').hidden = true; $('state').textContent = ''; if (shared) await sync(); else await without(layers.filter(k => k !== l)) } $('delMsg').textContent = ok ? T.delOk : T.delNo } catch (x) { $('delMsg').textContent = trouble(x) }
+  busy = false; tell();
+};
+$('report').onclick = async () => { const l = layers.at(-1); if (busy || !l) return; if (!sureR) { $('report').textContent = T.reportAsk; sureR = setTimeout(() => { sureR = 0; $('report').textContent = T.report }, 4000); return }
+  clearTimeout(sureR); sureR = 0; $('report').textContent = T.report; busy = true; tell(); try { await store.report(l); await sync(); $('state').textContent = T.reported } catch (x) { $('state').textContent = trouble(x) } busy = false; tell() };
+let sureR = 0;
 
 /* ---------- words and start ---------- */
-function tell() { $('count').textContent = T.count(layers.length); $('one').setAttribute('aria-label', T.alt(layers.length)); $('play').hidden = !layers.some(l => l.audio); $('add').disabled = busy; $('undo').disabled = $('fresh').disabled = busy || !layers.length }
+function tell() { $('count').textContent = T.count(total); $('one').setAttribute('aria-label', T.alt(total)); $('play').hidden = !layers.some(l => l.audio); $('add').disabled = busy; $('undo').disabled = $('fresh').disabled = busy || !layers.length }
 function speak() {
   T = TEXT[lang]; document.documentElement.lang = lang; document.documentElement.dir = lang === 'fa' ? 'rtl' : 'ltr'; document.title = T.name;
   document.querySelectorAll('[data-t]').forEach(e => e.textContent = T[e.dataset.t]);
   document.querySelectorAll('[data-list]').forEach(u => u.replaceChildren(...T[u.dataset.list].map(t => Object.assign(document.createElement('li'), { textContent: t }))));
+  $('about').textContent = shared ? T.everyone : T.local; $('test').hidden = shared; $('report').hidden = !shared;
   $('lang').textContent = T.other; $('lang').lang = lang === 'fa' ? 'en' : 'fa'; $('play').textContent = playing ? T.stop : T.play; $('state').textContent = ''; tell();
 }
 $('lang').onclick = () => { lang = lang === 'fa' ? 'en' : 'fa'; ls.set('rh-lang', lang); speak() };
 $('rulesBtn').onclick = () => $('rules').showModal();
 document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if (e.target.closest('[data-close]')) d.close() }));
-(async () => { speak(); await store.open(); try { layers = await store.all() } catch { saved = false } geo(); await rebuild(); busy = false; tell() })();
+(async () => {
+  speak(); try { await db.open() } catch { saved = false } geo();
+  try { await sync() } catch { if (shared) $('state').textContent = T.eServer } if (!now) await rebuild(); busy = false; tell();
+  if (shared) setInterval(async () => { if (busy || document.hidden || playing || document.querySelector('dialog[open]')) return; busy = true; try { await sync(); if ($('state').textContent === T.eServer) $('state').textContent = '' } catch { } busy = false; tell() }, 20000);
+})();
