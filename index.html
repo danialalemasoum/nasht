@@ -4,33 +4,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>روی هم</title>
-<meta name="description" content="یک عکس و یک صدا بگذار. هر بار که کسی گوش بدهد تاریک‌تر می‌شود، تا عکس نفر بعدی رویش بیفتد.">
+<meta name="description" content="عکست را بگذار. همه‌ی عکس‌ها توی یک عکس می‌روند و همدیگر را می‌خورند.">
 <meta name="theme-color" content="#a5150c">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
-<header>
-  <h1 data-t="name">روی هم</h1>
-  <p class="lead" data-t="lead"></p>
-  <div class="go"><button class="main" id="add" data-t="add"></button><button class="plain" id="lang"></button></div>
-</header>
-<main id="wall" aria-live="polite"></main>
+<main>
+  <canvas id="one" width="1200" height="900" role="img"></canvas>
+  <section>
+    <h1 data-t="name">روی هم</h1>
+    <p class="lead" data-t="lead"></p>
+    <p id="count"></p>
+    <div class="row"><button class="main" id="add" data-t="add"></button><button class="plain" id="play" hidden></button></div>
+    <p id="state" role="status"></p>
+    <p id="codeBox" hidden><span data-t="codeNote"></span> <b id="code" dir="ltr"></b></p>
+  </section>
+</main>
 <footer>
+  <div class="test"><span data-t="testNote"></span><button class="plain" id="undo" data-t="undo"></button><button class="plain" id="fresh" data-t="fresh"></button></div>
+  <nav><button class="link" id="rulesBtn" data-t="rules"></button><button class="link" id="delBtn" data-t="del"></button><button class="link" id="lang"></button></nav>
   <p data-t="local"></p>
-  <nav><button class="link" id="rulesBtn" data-t="rules"></button><button class="link" id="delBtn" data-t="del"></button></nav>
 </footer>
-
-<dialog id="view" aria-labelledby="state">
-  <div class="print"><canvas id="big"></canvas></div>
-  <div class="bar"><i id="prog"></i></div>
-  <p id="state" role="status"></p>
-  <div class="row">
-    <button class="main" id="play"></button>
-    <button class="plain" data-close data-t="close"></button>
-    <button class="link" id="report" data-t="report"></button>
-  </div>
-  <div class="test"><span data-t="testNote"></span><button class="plain" id="skip" data-t="skip"></button></div>
-</dialog>
 
 <dialog id="put" aria-labelledby="putT">
   <form id="form">
@@ -48,22 +42,13 @@
     <ul class="rules" data-list="ruleList"></ul>
     <label class="ok"><input type="checkbox" id="agree"><span data-t="agree"></span></label>
     <p id="err" role="alert"></p>
-    <div class="row"><button class="main" id="send" data-t="expose"></button><button type="button" class="plain" data-close data-t="cancel"></button></div>
+    <div class="row"><button class="main" id="send" data-t="send"></button><button type="button" class="plain" data-close data-t="cancel"></button></div>
   </form>
-</dialog>
-
-<dialog id="done" aria-labelledby="doneT">
-  <div class="print"><canvas id="born"></canvas></div>
-  <h2 id="doneT"></h2>
-  <p><span data-t="codeNote"></span> <b id="code" dir="ltr"></b></p>
-  <div class="row"><button class="main" data-close data-t="back"></button></div>
 </dialog>
 
 <dialog id="rules" aria-labelledby="rulesT">
   <h2 id="rulesT" data-t="rules"></h2>
   <ul class="rules" data-list="ruleList"></ul>
-  <h3 data-t="howT"></h3>
-  <ul class="rules" data-list="how"></ul>
   <div class="row"><button class="plain" data-close data-t="close"></button></div>
 </dialog>
 
@@ -76,7 +61,8 @@
     <div class="row"><button class="main" data-t="remove"></button><button type="button" class="plain" data-close data-t="close"></button></div>
   </form>
 </dialog>
-<script src="text.js"></script>
-<script src="app.js"></script>
+<script src="text.js?v=2"></script>
+<script src="glitch.js?v=2"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

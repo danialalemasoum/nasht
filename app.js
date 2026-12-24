@@ -1,108 +1,60 @@
 'use strict';
-const KEEP = Math.pow(.25, 1 / 24);   // light left after one full listen (24 listens leave a quarter)
-const READY = .2501, MAX = 50, RATE = 32000;
+const W = 1200, H = 900, MAX = 50, RATE = 32000, START = 'seed-4.jpg';
 const $ = id => document.getElementById(id);
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const ls = { get: k => { try { return localStorage[k] } catch { } }, set: (k, v) => { try { localStorage[k] = v } catch { } } };
-let lang = ls.get('rh-lang') || (/^fa/.test(navigator.language) ? 'fa' : 'en'), T, frames = [], saved = true;
+let lang = ls.get('rh-lang') || (/^fa/.test(navigator.language) ? 'fa' : 'en'), T, layers = [], saved = true, busy = true;
 
 /* ---------- storage: the one part to replace when a shared server exists ---------- */
 const store = {
-  db: null, mem: new Map(),
-  async open() {
-    try {
-      this.db = await new Promise((ok, no) => { const q = indexedDB.open('rooye-ham', 1); q.onupgradeneeded = () => q.result.createObjectStore('frames', { keyPath: 'id' }); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error) });
-    } catch { saved = false }
-  },
-  run(mode, f) { return new Promise((ok, no) => { const t = this.db.transaction('frames', mode), q = f(t.objectStore('frames')); t.oncomplete = () => ok(q.result); t.onerror = t.onabort = () => no(t.error) }) },
-  async all() { return this.db ? this.run('readonly', s => s.getAll()) : [...this.mem.values()] },
-  async put(f) { if (this.db) try { return await this.run('readwrite', s => s.put(f)) } catch { saved = false } this.mem.set(f.id, f) },
-  async del(id) { this.mem.delete(id); if (this.db) await this.run('readwrite', s => s.delete(id)) }
+  db: null,
+  async open() { try { this.db = await new Promise((ok, no) => { const q = indexedDB.open('rooye-ham-one', 1); q.onupgradeneeded = () => q.result.createObjectStore('layers', { keyPath: 'at' }); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error) }) } catch { saved = false } },
+  run(mode, f) { return new Promise((ok, no) => { const t = this.db.transaction('layers', mode), q = f(t.objectStore('layers')); t.oncomplete = () => ok(q.result); t.onerror = t.onabort = () => no(t.error) }) },
+  async all() { return this.db ? this.run('readonly', s => s.getAll()) : [] },
+  async put(l) { if (this.db) try { await this.run('readwrite', s => s.put(l)) } catch { saved = false } },
+  async del(at) { if (this.db) await this.run('readwrite', s => s.delete(at)) },
+  async clear() { if (this.db) await this.run('readwrite', s => s.clear()) }
 };
-const uid = () => crypto.getRandomValues(new Uint32Array(2)).join('');
-const seed = (n, plays) => ({ id: 's' + n, photo: `seed-${n}.jpg`, audio: `seed-${n}.mp3`, light: KEEP ** plays, sample: true });
-const seeds = () => [[seed(4, 1)], [seed(3, 24), seed(5, 2)], [seed(7, 4)], [seed(1, 10)], [seed(2, 24)], [seed(6, 3)]].map((layers, i) => ({ id: 'seed' + i, at: 9 - i, layers }));
 
-/* ---------- picture: every layer adds its remaining light, like film ---------- */
-const imgs = new Map();
-function picture(l) {
-  if (!imgs.has(l.id)) imgs.set(l.id, new Promise((ok, no) => { const i = new Image; i.onload = () => ok(i); i.onerror = no; i.src = typeof l.photo === 'string' ? l.photo : URL.createObjectURL(l.photo) }));
-  return imgs.get(l.id);
+/* ---------- the one picture ---------- */
+const view = $('one').getContext('2d');
+let now; // the finished picture, as pixels
+async function pixels(src, w = W, h = H) {
+  const im = new Image, url = typeof src === 'string' ? src : URL.createObjectURL(src); im.src = url; await im.decode();
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: true }), s = Math.max(w / im.width, h / im.height);
+  x.imageSmoothingQuality = 'high'; x.drawImage(im, (w - im.width * s) / 2, (h - im.height * s) / 2, im.width * s, im.height * s); if (url !== src) URL.revokeObjectURL(url); return x.getImageData(0, 0, w, h);
 }
-const grain = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'), d = x.createImageData(256, 256); for (let i = 0; i < d.data.length; i += 4) { const v = Math.random() ** 3 * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255 } x.putImageData(d, 0, 0); return c })();
-const shown = f => f.layers.filter(l => !l.hidden);
-async function paint(canvas, layers, width, light = l => l.light) {
-  const got = await Promise.all(layers.map(picture)), a = got[0], ratio = Math.min(1.8, Math.max(.66, a.width / a.height));
-  const w = Math.round(width), h = Math.round(w / ratio);
-  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h }
-  const x = canvas.getContext('2d'); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; x.fillStyle = '#000'; x.fillRect(0, 0, w, h);
-  x.globalCompositeOperation = 'screen';
-  got.forEach((im, i) => { const s = Math.max(w / im.width, h / im.height); x.globalAlpha = Math.max(.015, Math.min(1, light(layers[i]))); x.drawImage(im, (w - im.width * s) / 2, (h - im.height * s) / 2, im.width * s, im.height * s) });
-  x.globalAlpha = .16 * (1 - light(layers.at(-1))); x.fillStyle = x.createPattern(grain, 'repeat'); x.fillRect(0, 0, w, h);
+async function rebuild() { now = await pixels(START); for (const l of layers) { now = merge(now, await pixels(l.photo), l.seed, 1); await new Promise(r => setTimeout(r)) } view.putImageData(now, 0, 0) }
+const small = d => { const a = document.createElement('canvas'); a.width = W; a.height = H; a.getContext('2d').putImageData(d, 0, 0); const b = document.createElement('canvas'); b.width = W / 2; b.height = H / 2; const x = b.getContext('2d', { willReadFrequently: true }); x.drawImage(a, 0, 0, W / 2, H / 2); return x.getImageData(0, 0, W / 2, H / 2) };
+async function eat(l) {
+  const b = await pixels(l.photo), full = merge(now, b, l.seed, 1);
+  if (!calm) {
+    const p = small(now), q = small(b), c = document.createElement('canvas'); c.width = W / 2; c.height = H / 2; const x = c.getContext('2d'), t0 = performance.now(); view.imageSmoothingEnabled = false;
+    // it moves in stutters, not smoothly
+    await new Promise(ok => { const step = t => { const k = Math.min(1, Math.max(0, (t - t0) / 4200)), g = Math.min(1, Math.floor(k * 34) / 34); x.putImageData(merge(p, q, l.seed, g ** 1.3), 0, 0); view.drawImage(c, 0, 0, W, H);
+      if (Math.random() < .3) { const y = Math.random() * H, h = 8 + Math.random() * 70; view.drawImage($('one'), 0, y, W, h, (Math.random() - .5) * 160, y, W, h) } k < 1 ? setTimeout(() => requestAnimationFrame(step), 50) : ok() }; requestAnimationFrame(step) });
+  }
+  now = full; view.putImageData(now, 0, 0);
 }
+// now and then the picture twitches
+if (!calm) setInterval(async () => { if (busy || document.hidden) return; for (let i = 0; i < 4 && !busy; i++) { view.putImageData(now, 0, 0); for (let j = 0; j < 3; j++) { const y = Math.random() * H, h = 4 + Math.random() * 46; view.drawImage($('one'), 0, y, W, h, (Math.random() - .5) * 90, y, W, h) } await new Promise(r => setTimeout(r, 55)) } if (!busy) view.putImageData(now, 0, 0) }, 6500);
 
-/* ---------- sound: quieter, duller and noisier as the light goes ---------- */
+/* ---------- sound: everyone at once, cutting each other off ---------- */
 let ac, playing = null;
 const audio = () => { ac ||= new (window.AudioContext || webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); return ac };
-const decoded = new Map();
-function sound(l) {
-  if (!decoded.has(l.id)) decoded.set(l.id, (typeof l.audio === 'string' ? fetch(l.audio).then(r => r.arrayBuffer()) : l.audio.arrayBuffer()).then(b => audio().decodeAudioData(b)).catch(e => { decoded.delete(l.id); throw e }));
-  return decoded.get(l.id);
-}
-function voice(buf, light, out, off = 0, dur) {
-  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
-  s.buffer = buf; f.type = 'lowpass'; f.frequency.value = 500 + 15500 * light ** 1.6; g.gain.value = .12 + .88 * light;
-  s.connect(f).connect(g).connect(out); s.start(0, off, dur); return s;
-}
-function hiss(light, out, secs) {
-  const b = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = b; s.loop = true; g.gain.value = .022 * (1 - light); s.connect(g).connect(out); s.start(); s.stop(ac.currentTime + secs); return s;
-}
-function stop() { if (!playing) return; playing.off = true; playing.nodes.forEach(n => { try { n.stop() } catch { } }); cancelAnimationFrame(playing.raf); playing = null; $('prog').style.width = 0; $('play').textContent = T.play }
-
-/* ---------- wall ---------- */
-async function wall() {
-  const box = $('wall'); box.textContent = '';
-  for (const f of frames.filter(f => shown(f).length).sort((a, b) => b.at - a.at)) {
-    const ls = shown(f), b = document.createElement('button'), c = document.createElement('canvas'), s = document.createElement('span'), notes = [];
-    b.className = 'frame'; c.width = 400; c.height = 300;
-    if (ls.length > 1) notes.push(T.layers(ls.length)); if (ls.at(-1).light <= READY) notes.push(T.waiting); if (ls.some(l => l.mine)) notes.push(T.yours); else if (ls.every(l => l.sample)) notes.push(T.sample);
-    s.textContent = notes.join(lang === 'fa' ? '، ' : ', '); b.setAttribute('aria-label', T.openLabel + (notes.length ? ': ' + s.textContent : ''));
-    b.append(c, s); b.onclick = () => open(f); box.append(b);
-    paint(c, ls, 720).catch(() => b.remove());
-  }
-}
-
-/* ---------- looking and listening ---------- */
-let now;
-const today = () => new Date().toLocaleDateString('en-CA');
-const marked = f => ls.get('rh-' + f.id) === f.layers.length + today();
-const redraw = k => paint($('big'), shown(now), Math.min(1400, innerWidth * devicePixelRatio), k ? l => l.light * k : undefined);
-const topLight = f => shown(f).at(-1).light;
-function open(f) { now = f; $('state').textContent = topLight(f) <= READY ? T.ready : T.idle; $('play').textContent = T.play; $('view').showModal(); redraw() }
-async function wear(f, n) { f.layers.forEach(l => l.light *= KEEP ** n); await store.put(f); redraw() }
+function stop() { if (!playing) return; const p = playing; playing = null; p.forEach(n => { n.onended = null; try { n.stop() } catch { } }); $('play').textContent = T.play }
 $('play').onclick = async () => {
-  if (playing) { stop(); $('state').textContent = T.idle; return }
-  const f = now, me = playing = { nodes: [], raf: 0 }; audio(); $('play').textContent = T.stop; $('state').textContent = marked(f) ? T.again : T.listening;
+  if (playing) return stop(); audio(); const me = playing = []; $('play').textContent = T.stop;
   try {
-    const layers = shown(f), bufs = await Promise.all(layers.map(sound)); if (me.off) return;
-    const secs = Math.min(MAX, Math.max(...bufs.map(b => b.duration))), t0 = ac.currentTime, out = ac.destination, fresh = !marked(f);
-    me.nodes = bufs.map((b, i) => voice(b, layers[i].light, out, 0, MAX)); me.nodes.push(hiss(topLight(f), out, secs));
-    const step = async () => {
-      if (me.off) return; const p = Math.min(1, (ac.currentTime - t0) / secs); $('prog').style.width = p * 100 + '%';
-      if (p < 1) { me.raf = requestAnimationFrame(step); return }
-      stop(); if (!fresh) return; ls.set('rh-' + f.id, f.layers.length + today()); await wear(f, 1);
-      $('state').textContent = topLight(f) <= READY ? T.ready : T.darker; wall();
-    }; step();
-  } catch { if (!me.off) { stop(); $('state').textContent = T.eBadAudio } }
+    const on = layers.filter(l => l.audio), bufs = await Promise.all(on.map(async l => audio().decodeAudioData(await l.audio.arrayBuffer()))); if (playing !== me) return;
+    const end = Math.min(MAX, Math.max(...bufs.map(b => b.duration))), t0 = ac.currentTime + .05, gains = bufs.map((b, i) => { const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = b; s.connect(g).connect(ac.destination); g.gain.value = on.length > 1 ? 0 : 1; s.start(t0); s.stop(t0 + end); me.push(s); return g.gain });
+    if (on.length > 1) { const R = rnd(on.at(-1).seed); for (let t = 0, i = 0; t < end; i++) { const live = bufs.map((b, j) => j).filter(j => bufs[j].duration > t), one = live[Math.floor(R(i, 1, 1) * live.length)], len = .08 + R(i, 2, 1) ** 3 * 2.2; gains.forEach((g, j) => g.setTargetAtTime(j === one ? 1 : R(i, j, 3) < .25 ? .5 : .1, t0 + t, .006)); t += len } }
+    me[bufs.findIndex(b => b.duration === Math.max(...bufs.map(b => b.duration)))].onended = () => { if (playing === me) stop() };
+  } catch { if (playing === me) { stop(); $('state').textContent = T.eBadAudio } }
 };
-$('skip').onclick = async () => { const from = 1, to = KEEP ** 6, t0 = performance.now(), f = now; stop(); $('skip').disabled = true;
-  if (!calm) await new Promise(ok => { const s = t => { const p = Math.min(1, (t - t0) / 900); if (now === f) redraw(from + (to - from) * p); p < 1 ? requestAnimationFrame(s) : ok() }; requestAnimationFrame(s) });
-  await wear(f, 6); $('skip').disabled = false; $('state').textContent = topLight(f) <= READY ? T.ready : T.darker; wall() };
-$('report').onclick = async () => { stop(); const l = shown(now).at(-1); l.hidden = true; await store.put(now); await wall(); if (shown(now).length) { redraw(); $('state').textContent = T.reported } else $('view').close() };
-$('view').addEventListener('close', stop);
+function voice(buf, off) { const s = ac.createBufferSource(); s.buffer = buf; s.connect(ac.destination); s.start(0, off, MAX); return s }
 
-/* ---------- leaving a photo and a sound ---------- */
+/* ---------- adding a photo ---------- */
 let pic = null, clip = null, recorder = null, test = null;
 async function takePhoto(file) {
   if (!file) return; $('err').textContent = '';
@@ -136,7 +88,7 @@ const hush = () => { if (test) { try { test.stop() } catch { } test = null } };
 $('photo').onchange = e => takePhoto(e.target.files[0]);
 $('audio').onchange = e => { takeAudio(e.target.files[0]); e.target.value = '' };
 $('from').oninput = () => { hush(); drawWave() };
-$('hear').onclick = () => { const was = test; hush(); if (was) return; audio(); const s = test = voice(clip, 1, ac.destination, +$('from').value, MAX); s.onended = () => { if (test === s) test = null } };
+$('hear').onclick = () => { const was = test; hush(); if (was) return; audio(); const s = test = voice(clip, +$('from').value); s.onended = () => { if (test === s) test = null } };
 for (const e of ['dragover', 'dragleave', 'drop']) $('drop').addEventListener(e, v => { v.preventDefault(); $('drop').classList.toggle('over', e === 'dragover'); if (e === 'drop') takePhoto(v.dataTransfer.files[0]) });
 $('rec').onclick = async () => {
   if (recorder) { recorder.stop(); return }
@@ -151,39 +103,36 @@ $('rec').onclick = async () => {
 };
 function reset() { pic = clip = null; $('form').reset(); for (const i of ['prev', 'wave', 'trim', 'hear']) $(i).hidden = true; $('dropT').hidden = false; $('aMsg').textContent = $('err').textContent = '' }
 $('agree').onchange = () => $('err').textContent = '';
-$('add').onclick = () => { reset(); $('put').showModal() };
+$('add').onclick = () => { stop(); reset(); $('put').showModal() };
 $('put').addEventListener('close', () => { hush(); if (recorder) recorder.stop() });
 $('form').onsubmit = async e => {
-  e.preventDefault(); if (recorder) recorder.stop();
-  const bad = !pic ? T.ePhoto : !clip ? T.eAudio : !$('agree').checked ? T.eAgree : ''; $('err').textContent = bad; if (bad) return;
+  e.preventDefault(); if (recorder) { recorder.stop(); return }
+  const bad = !pic ? T.ePhoto : !$('agree').checked ? T.eAgree : ''; $('err').textContent = bad; if (bad || busy) return; busy = true;
   hush(); $('send').disabled = true; $('send').textContent = T.working; await new Promise(r => setTimeout(r, 30));
   const abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', code = [...crypto.getRandomValues(new Uint8Array(6))].map(n => abc[n % abc.length]).join('');
-  const layer = { id: uid(), photo: pic, audio: wav(clip, +$('from').value), light: 1, mine: true, code };
-  // the darkest ready frame receives it; nobody chooses
-  const target = frames.filter(f => shown(f).length && topLight(f) <= READY).sort((a, b) => topLight(a) - topLight(b))[0];
-  const f = target || { id: uid(), layers: [] }; f.layers.push(layer); f.at = Date.now(); if (!target) frames.push(f);
-  await store.put(f); $('send').disabled = false; $('send').textContent = T.expose; $('put').close();
-  $('doneT').textContent = target ? T.onto : T.alone; $('code').textContent = code; $('done').showModal(); wall(); if (!saved) $('doneT').textContent += ' ' + T.noSave;
-  const t0 = performance.now(), size = Math.min(1400, innerWidth * devicePixelRatio), show = async t => { const p = calm ? 1 : Math.min(1, Math.max(0, t - t0 - 500) / 3500); await paint($('born'), shown(f), size, l => l === layer ? p : l.light); if (p < 1 && $('done').open) requestAnimationFrame(show) }; show(t0);
+  const l = { at: Date.now(), photo: pic, audio: clip && wav(clip, +$('from').value), seed: crypto.getRandomValues(new Uint32Array(1))[0] >>> 2, code };
+  tell(); await store.put(l); $('send').disabled = false; $('send').textContent = T.send; $('put').close(); $('codeBox').hidden = true; $('state').textContent = T.eating; $('one').scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' });
+  await eat(l); layers.push(l); busy = false; tell(); $('state').textContent = T.done + (saved ? '' : ' ' + T.noSave); $('code').textContent = code; $('codeBox').hidden = false;
 };
 
-/* ---------- taking it back ---------- */
+/* ---------- taking photos out ---------- */
+async function without(list) { stop(); busy = true; layers = list; tell(); await rebuild(); busy = false; tell(); $('codeBox').hidden = true; $('state').textContent = '' }
+$('undo').onclick = async () => { if (busy) return; const l = layers.at(-1); busy = true; tell(); await store.del(l.at); without(layers.slice(0, -1)) };
+let sure;
+const calmDown = () => { clearTimeout(sure); sure = 0; $('fresh').textContent = T.fresh };
+$('fresh').onclick = async () => { if (!sure) { $('fresh').textContent = T.freshAsk; sure = setTimeout(calmDown, 4000); return } calmDown(); if (busy) return; busy = true; tell(); await store.clear(); without([]) };
 $('delBtn').onclick = () => { $('delForm').reset(); $('delMsg').textContent = ''; $('del').showModal() };
-$('delForm').onsubmit = async e => {
-  e.preventDefault(); const code = $('delCode').value.trim().toUpperCase(), f = frames.find(f => f.layers.some(l => l.code && l.code === code));
-  if (!f) { $('delMsg').textContent = T.delNo; return }
-  f.layers = f.layers.filter(l => l.code !== code); if (f.layers.length) await store.put(f); else { frames = frames.filter(g => g !== f); await store.del(f.id) }
-  $('delMsg').textContent = T.delOk; wall();
-};
+$('delForm').onsubmit = async e => { e.preventDefault(); if (busy) return; const code = $('delCode').value.trim().toUpperCase(), l = layers.find(l => l.code === code); if (!l) { $('delMsg').textContent = T.delNo; return } busy = true; tell(); await store.del(l.at); await without(layers.filter(k => k !== l)); $('delMsg').textContent = T.delOk };
 
 /* ---------- words and start ---------- */
+function tell() { $('count').textContent = T.count(layers.length); $('one').setAttribute('aria-label', T.alt(layers.length)); $('play').hidden = !layers.some(l => l.audio); $('add').disabled = busy; $('undo').disabled = $('fresh').disabled = busy || !layers.length }
 function speak() {
   T = TEXT[lang]; document.documentElement.lang = lang; document.documentElement.dir = lang === 'fa' ? 'rtl' : 'ltr'; document.title = T.name;
   document.querySelectorAll('[data-t]').forEach(e => e.textContent = T[e.dataset.t]);
   document.querySelectorAll('[data-list]').forEach(u => u.replaceChildren(...T[u.dataset.list].map(t => Object.assign(document.createElement('li'), { textContent: t }))));
-  $('lang').textContent = T.other; $('lang').lang = lang === 'fa' ? 'en' : 'fa';
+  $('lang').textContent = T.other; $('lang').lang = lang === 'fa' ? 'en' : 'fa'; $('play').textContent = playing ? T.stop : T.play; $('state').textContent = ''; tell();
 }
-$('lang').onclick = () => { lang = lang === 'fa' ? 'en' : 'fa'; ls.set('rh-lang', lang); speak(); wall() };
+$('lang').onclick = () => { lang = lang === 'fa' ? 'en' : 'fa'; ls.set('rh-lang', lang); speak() };
 $('rulesBtn').onclick = () => $('rules').showModal();
-document.querySelectorAll('dialog').forEach(d => { d.addEventListener('click', e => { if (e.target.closest('[data-close]')) d.close() }) });
-(async () => { speak(); await store.open(); try { frames = await store.all() } catch { saved = false } if (!frames.length) { frames = seeds(); for (const f of frames) await store.put(f) } wall() })();
+document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if (e.target.closest('[data-close]')) d.close() }));
+(async () => { speak(); await store.open(); try { layers = await store.all() } catch { saved = false } await rebuild(); busy = false; tell() })();
