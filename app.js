@@ -26,12 +26,34 @@ async function pixels(src, w = W, h = H) {
 }
 async function rebuild() { now = await pixels(START); for (const l of layers) { now = merge(now, await pixels(l.photo), l.seed, 1); await new Promise(r => setTimeout(r)) } view.putImageData(now, 0, 0) }
 const small = d => { const a = document.createElement('canvas'); a.width = W; a.height = H; a.getContext('2d').putImageData(d, 0, 0); const b = document.createElement('canvas'); b.width = W / 2; b.height = H / 2; const x = b.getContext('2d', { willReadFrequently: true }); x.drawImage(a, 0, 0, W / 2, H / 2); return x.getImageData(0, 0, W / 2, H / 2) };
+/* ---------- where: blue coordinates drifting over the picture ---------- */
+const anywhere = seed => { const R = rnd(seed); return { lat: +(R(1, 1, 90) * 150 - 70).toFixed(2), lng: +(R(2, 1, 90) * 360 - 180).toFixed(2) } };
+const say = g => `${Math.abs(g.lat).toFixed(2)}° ${g.lat < 0 ? 'S' : 'N'}  ${Math.abs(g.lng).toFixed(2)}° ${g.lng < 0 ? 'W' : 'E'}`;
+function geo(extra) {
+  const all = [{ seed: 5 }, ...layers, ...(extra ? [extra] : [])].slice(-7).reverse(), box = $('geo'); box.textContent = '';
+  all.forEach((l, i) => { const p = document.createElement('p'), R = rnd(l.seed), size = i ? 2.2 + R(3, 1, 90) * 2.6 : 9, secs = i ? 50 + R(4, 1, 90) * 70 : 46;
+    p.style.cssText = `font-size:max(${size}cqw,11px);top:${i ? [70, 14, 82, 26, 60, 4][i - 1] + R(5, 1, 90) * 3 : 41}%;--gap:${i ? 14 + R(6, 1, 90) * 26 : 9}cqw;animation-duration:${secs}s;animation-delay:-${R(7, 1, 90) * secs}s`; if (R(8, 1, 90) < .4) p.className = 'back';
+    const text = say(l.geo || anywhere(l.seed)); for (let k = 0; k < 4; k++) p.append(Object.assign(document.createElement('span'), { textContent: text })); box.append(p) });
+  if (!extra || calm) return; const first = [...box.firstChild.children], text = first[0].textContent, t0 = Date.now(); // the new one searches before it settles
+  const id = setInterval(() => { const k = (Date.now() - t0) / 4200; if (k >= 1 || !first[0].isConnected) clearInterval(id); const s = text.replace(/\d/g, (d, i) => i / text.length < k ? d : Math.floor(Math.random() * 10)); first.forEach(e => e.textContent = k >= 1 ? text : s) }, 70);
+}
+async function readGeo(file) { // GPS position inside a JPEG, rounded to about a kilometre before anything else sees it
+  try {
+    const v = new DataView(await file.slice(0, 262144).arrayBuffer()); if (v.getUint16(0) !== 0xFFD8) return null; let o = 2;
+    while (o < v.byteLength - 10 && v.getUint16(o) !== 0xFFE1) { if (v.getUint8(o) !== 0xFF) return null; o += 2 + v.getUint16(o + 2) } const b = o + 10; if (v.getUint32(o + 4) !== 0x45786966) return null;
+    const le = v.getUint16(b) === 0x4949, u2 = p => v.getUint16(p, le), u4 = p => v.getUint32(p, le), tags = d => { const m = {}; for (let i = 0, n = u2(d); i < n; i++) m[u2(d + 2 + i * 12)] = d + 2 + i * 12 + 8; return m };
+    const gps = tags(b + u4(b + 4))[0x8825]; if (!gps) return null; const g = tags(b + u4(gps)); if (!g[2] || !g[4]) return null;
+    const deg = p => { const q = b + u4(p), f = i => u4(q + i * 8) / (u4(q + i * 8 + 4) || 1); return f(0) + f(1) / 60 + f(2) / 3600 }, ch = p => String.fromCharCode(v.getUint8(p));
+    const lat = deg(g[2]) * (ch(g[1]) === 'S' ? -1 : 1), lng = deg(g[4]) * (ch(g[3]) === 'W' ? -1 : 1); if (!isFinite(lat + lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180 || (!lat && !lng)) return null;
+    return { lat: +lat.toFixed(2), lng: +lng.toFixed(2) };
+  } catch { return null }
+}
 async function eat(l) {
   const b = await pixels(l.photo), full = merge(now, b, l.seed, 1);
   if (!calm) {
-    const p = small(now), q = small(b), c = document.createElement('canvas'); c.width = W / 2; c.height = H / 2; const x = c.getContext('2d'), t0 = performance.now(); view.imageSmoothingEnabled = false;
+    const p = small(now), q = small(b), c = document.createElement('canvas'); c.width = W / 2; c.height = H / 2; const x = c.getContext('2d'), soft = [soften(p), soften(q)], t0 = performance.now(); view.imageSmoothingEnabled = false;
     // it moves in stutters, not smoothly
-    await new Promise(ok => { const step = t => { const k = Math.min(1, Math.max(0, (t - t0) / 4200)), g = Math.min(1, Math.floor(k * 34) / 34); x.putImageData(merge(p, q, l.seed, g ** 1.3), 0, 0); view.drawImage(c, 0, 0, W, H);
+    await new Promise(ok => { const step = t => { const k = Math.min(1, Math.max(0, (t - t0) / 4200)), g = Math.min(1, Math.floor(k * 34) / 34); x.putImageData(merge(p, q, l.seed, g ** 1.3, soft), 0, 0); view.drawImage(c, 0, 0, W, H);
       if (Math.random() < .3) { const y = Math.random() * H, h = 8 + Math.random() * 70; view.drawImage($('one'), 0, y, W, h, (Math.random() - .5) * 160, y, W, h) } k < 1 ? setTimeout(() => requestAnimationFrame(step), 50) : ok() }; requestAnimationFrame(step) });
   }
   now = full; view.putImageData(now, 0, 0);
@@ -55,7 +77,7 @@ $('play').onclick = async () => {
 function voice(buf, off) { const s = ac.createBufferSource(); s.buffer = buf; s.connect(ac.destination); s.start(0, off, MAX); return s }
 
 /* ---------- adding a photo ---------- */
-let pic = null, clip = null, recorder = null, test = null;
+let spot = null, pic = null, clip = null, recorder = null, test = null;
 async function takePhoto(file) {
   if (!file) return; $('err').textContent = '';
   try {
@@ -64,6 +86,7 @@ async function takePhoto(file) {
     const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
     pic = await new Promise(ok => c.toBlob(ok, 'image/jpeg', .86)); // redrawing also drops the location stored in phone photos
     c.hidden = false; $('dropT').hidden = true;
+    spot = await readGeo(file); $('where').hidden = false; $('realBox').hidden = !spot; $('real').checked = !!spot; $('whereT').textContent = spot ? T.geoReal('\u2066' + say(spot) + '\u2069') : T.geoRandom;
   } catch { pic = null; $('prev').hidden = true; $('dropT').hidden = false; $('err').textContent = T.eBadPhoto }
 }
 async function takeAudio(blob) {
@@ -101,7 +124,7 @@ $('rec').onclick = async () => {
   r.onstop = () => { clearInterval(tick); mic.getTracks().forEach(t => t.stop()); recorder = null; $('rec').classList.remove('on'); $('rec').textContent = T.rec; if ($('put').open) takeAudio(new Blob(parts, { type: r.mimeType })) };
   r.start();
 };
-function reset() { pic = clip = null; $('form').reset(); for (const i of ['prev', 'wave', 'trim', 'hear']) $(i).hidden = true; $('dropT').hidden = false; $('aMsg').textContent = $('err').textContent = '' }
+function reset() { pic = clip = spot = null; $('form').reset(); for (const i of ['where', 'prev', 'wave', 'trim', 'hear']) $(i).hidden = true; $('dropT').hidden = false; $('aMsg').textContent = $('err').textContent = '' }
 $('agree').onchange = () => $('err').textContent = '';
 $('add').onclick = () => { stop(); reset(); $('put').showModal() };
 $('put').addEventListener('close', () => { hush(); if (recorder) recorder.stop() });
@@ -110,13 +133,13 @@ $('form').onsubmit = async e => {
   const bad = !pic ? T.ePhoto : !$('agree').checked ? T.eAgree : ''; $('err').textContent = bad; if (bad || busy) return; busy = true;
   hush(); $('send').disabled = true; $('send').textContent = T.working; await new Promise(r => setTimeout(r, 30));
   const abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', code = [...crypto.getRandomValues(new Uint8Array(6))].map(n => abc[n % abc.length]).join('');
-  const l = { at: Date.now(), photo: pic, audio: clip && wav(clip, +$('from').value), seed: crypto.getRandomValues(new Uint32Array(1))[0] >>> 2, code };
+  const l = { at: Date.now(), photo: pic, audio: clip && wav(clip, +$('from').value), seed: crypto.getRandomValues(new Uint32Array(1))[0] >>> 2, code, geo: spot && $('real').checked ? spot : null };
   tell(); await store.put(l); $('send').disabled = false; $('send').textContent = T.send; $('put').close(); $('codeBox').hidden = true; $('state').textContent = T.eating; $('one').scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' });
-  await eat(l); layers.push(l); busy = false; tell(); $('state').textContent = T.done + (saved ? '' : ' ' + T.noSave); $('code').textContent = code; $('codeBox').hidden = false;
+  geo(l); await eat(l); layers.push(l); busy = false; tell(); $('state').textContent = T.done + (saved ? '' : ' ' + T.noSave); $('code').textContent = code; $('codeBox').hidden = false;
 };
 
 /* ---------- taking photos out ---------- */
-async function without(list) { stop(); busy = true; layers = list; tell(); await rebuild(); busy = false; tell(); $('codeBox').hidden = true; $('state').textContent = '' }
+async function without(list) { stop(); busy = true; layers = list; tell(); geo(); await rebuild(); busy = false; tell(); $('codeBox').hidden = true; $('state').textContent = '' }
 $('undo').onclick = async () => { if (busy) return; const l = layers.at(-1); busy = true; tell(); await store.del(l.at); without(layers.slice(0, -1)) };
 let sure;
 const calmDown = () => { clearTimeout(sure); sure = 0; $('fresh').textContent = T.fresh };
@@ -135,4 +158,4 @@ function speak() {
 $('lang').onclick = () => { lang = lang === 'fa' ? 'en' : 'fa'; ls.set('rh-lang', lang); speak() };
 $('rulesBtn').onclick = () => $('rules').showModal();
 document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if (e.target.closest('[data-close]')) d.close() }));
-(async () => { speak(); await store.open(); try { layers = await store.all() } catch { saved = false } await rebuild(); busy = false; tell() })();
+(async () => { speak(); await store.open(); try { layers = await store.all() } catch { saved = false } geo(); await rebuild(); busy = false; tell() })();
